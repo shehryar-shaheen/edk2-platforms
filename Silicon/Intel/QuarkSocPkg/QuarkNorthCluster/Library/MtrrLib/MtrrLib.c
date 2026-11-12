@@ -2110,3 +2110,142 @@ IsMtrrSupported (
 
   return FALSE;
 }
+
+/**
+  Quark fast-boot fork: return the effective memory type ranges described by MtrrSetting
+  (or by the current MTRRs when MtrrSetting is NULL), as required by the edk2 MtrrLib API
+  used by UefiCpuPkg/CpuDxe. The 32-bit Quark address space [0, 4GB) is covered.
+**/
+RETURN_STATUS
+EFIAPI
+MtrrGetMemoryAttributesInMtrrSettings (
+  IN CONST MTRR_SETTINGS      *MtrrSetting OPTIONAL,
+  OUT      MTRR_MEMORY_RANGE  *Ranges,
+  IN OUT   UINTN              *RangeCount
+  )
+{
+  MTRR_SETTINGS           Local;
+  CONST MTRR_SETTINGS     *S;
+  MTRR_MEMORY_RANGE       Out[160];
+  UINTN                   OutCount;
+  UINT64                  Bound[2 + 2 * MTRR_NUMBER_OF_VARIABLE_MTRR];
+  UINTN                   BoundCount;
+  UINTN                   VarCount;
+  UINTN                   Index;
+  UINTN                   J;
+  UINTN                   K;
+  UINT64                  Def;
+  UINT64                  Lo;
+  UINT64                  Hi;
+  UINT64                  Type;
+  UINT64                  Base;
+  UINT64                  Size;
+  UINT64                  T;
+
+  if (RangeCount == NULL) {
+    return RETURN_INVALID_PARAMETER;
+  }
+
+  if (MtrrSetting == NULL) {
+    ZeroMem (&Local, sizeof (Local));
+    if (IsMtrrSupported ()) {
+      MtrrGetAllMtrrs (&Local);
+    }
+    S = &Local;
+  } else {
+    S = MtrrSetting;
+  }
+
+  OutCount = 0;
+  Def      = S->MtrrDefType & 0xFF;
+  VarCount = GetVariableMtrrCountWorker ();
+  if (VarCount > MTRR_NUMBER_OF_VARIABLE_MTRR) {
+    VarCount = MTRR_NUMBER_OF_VARIABLE_MTRR;
+  }
+
+#define QRK_ADD_RANGE(B, L, Ty) do {                                                       \
+    if (OutCount > 0 && Out[OutCount - 1].Type == (MTRR_MEMORY_CACHE_TYPE)(Ty) &&           \
+        Out[OutCount - 1].BaseAddress + Out[OutCount - 1].Length == (B)) {                  \
+      Out[OutCount - 1].Length += (L);                                                      \
+    } else if (OutCount < ARRAY_SIZE (Out)) {                                               \
+      Out[OutCount].BaseAddress = (B); Out[OutCount].Length = (L);                          \
+      Out[OutCount].Type = (MTRR_MEMORY_CACHE_TYPE)(Ty); OutCount++;                        \
+    }                                                                                       \
+  } while (0)
+
+  if ((S->MtrrDefType & CACHE_MTRR_ENABLED) == 0) {
+    QRK_ADD_RANGE (0, SIZE_4GB, CacheUncacheable);
+  } else {
+    //
+    // Variable MTRR boundaries.
+    //
+    BoundCount = 0;
+    Bound[BoundCount++] = 0;
+    Bound[BoundCount++] = SIZE_4GB;
+    for (Index = 0; Index < VarCount; Index++) {
+      if ((S->Variables.Mtrr[Index].Mask & CACHE_MTRR_ENABLED) == 0) {
+        continue;
+      }
+      Base = S->Variables.Mtrr[Index].Base & 0xFFFFF000ULL;
+      Size = ((~(S->Variables.Mtrr[Index].Mask & 0xFFFFF000ULL)) & 0xFFFFFFFFULL) + 1;
+      Bound[BoundCount++] = Base;
+      Bound[BoundCount++] = (Base + Size > SIZE_4GB) ? SIZE_4GB : Base + Size;
+    }
+    for (J = 1; J < BoundCount; J++) {
+      for (K = J; K > 0 && Bound[K - 1] > Bound[K]; K--) {
+        T = Bound[K]; Bound[K] = Bound[K - 1]; Bound[K - 1] = T;
+      }
+    }
+
+    //
+    // Fixed MTRRs below 1MB.
+    //
+    if ((S->MtrrDefType & CACHE_FIXED_MTRR_ENABLED) != 0) {
+      for (Index = 0; Index < MTRR_NUMBER_OF_FIXED_MTRR; Index++) {
+        for (J = 0; J < 8; J++) {
+          QRK_ADD_RANGE (
+            mMtrrLibFixedMtrrTable[Index].BaseAddress + J * mMtrrLibFixedMtrrTable[Index].Length,
+            mMtrrLibFixedMtrrTable[Index].Length,
+            RShiftU64 (S->Fixed.Mtrr[Index], J * 8) & 0xFF
+            );
+        }
+      }
+    }
+
+    for (J = 0; J + 1 < BoundCount; J++) {
+      Lo = Bound[J];
+      Hi = Bound[J + 1];
+      if (((S->MtrrDefType & CACHE_FIXED_MTRR_ENABLED) != 0) && (Lo < SIZE_1MB)) {
+        Lo = SIZE_1MB;
+      }
+      if (Hi <= Lo) {
+        continue;
+      }
+      Type = MTRR_CACHE_INVALID_TYPE;
+      for (Index = 0; Index < VarCount; Index++) {
+        if ((S->Variables.Mtrr[Index].Mask & CACHE_MTRR_ENABLED) == 0) {
+          continue;
+        }
+        Base = S->Variables.Mtrr[Index].Base & 0xFFFFF000ULL;
+        Size = ((~(S->Variables.Mtrr[Index].Mask & 0xFFFFF000ULL)) & 0xFFFFFFFFULL) + 1;
+        if ((Lo >= Base) && (Lo < Base + Size)) {
+          Type = MtrrPrecedence (Type, S->Variables.Mtrr[Index].Base & 0xFF);
+        }
+      }
+      if (Type == MTRR_CACHE_INVALID_TYPE) {
+        Type = Def;
+      }
+      QRK_ADD_RANGE (Lo, Hi - Lo, Type);
+    }
+  }
+#undef QRK_ADD_RANGE
+
+  if ((Ranges == NULL) || (*RangeCount < OutCount)) {
+    *RangeCount = OutCount;
+    return RETURN_BUFFER_TOO_SMALL;
+  }
+
+  CopyMem (Ranges, Out, OutCount * sizeof (Out[0]));
+  *RangeCount = OutCount;
+  return RETURN_SUCCESS;
+}

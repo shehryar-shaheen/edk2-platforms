@@ -2437,7 +2437,9 @@ void MemInit(
 
   ENTERFN();
 
+#ifndef QUARK_FPGA_MEMORY
   DPF(D_INFO, "Meminit build %s %s\n", __DATE__, __TIME__);
+#endif
 
   // MRC started
   post_code(0x01, 0x00);
@@ -2615,6 +2617,18 @@ void MemInit(
     } // if( menu
 #endif //MRC_SV
 
+#ifdef QUARK_FPGA_MEMORY
+    //
+    // Quark FPGA SoC: main memory is FPGA memory behind an always-ready controller. DDR3 reset,
+    // JEDEC init, PHY init, training and the HTE memory test do not apply. Only the controller
+    // configuration that later firmware and the OS read back is programmed: DDR control, rank
+    // population/density (DRP), init complete (DCO.IC) and register lock.
+    //
+    if (i != 16 && i != 17 && i != 23)
+    {
+      continue;
+    }
+#endif
     if (mrc_params->boot_mode & init[i].boot_path)
     {
       uint8_t major = init[i].post_code >> 8 & 0xFF;
@@ -2627,8 +2641,10 @@ void MemInit(
     }
   }
 
+#ifndef QUARK_FPGA_MEMORY
   // display the timings
   print_timings(mrc_params);
+#endif
 
   // MRC is complete.
   post_code(0x01, 0xFF);

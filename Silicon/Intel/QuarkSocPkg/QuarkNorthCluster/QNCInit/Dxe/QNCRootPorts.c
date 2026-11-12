@@ -42,6 +42,14 @@ Returns:
   Status = PciExpressInit ();
   ASSERT_EFI_ERROR (Status);
 
+#ifdef QUARK_FAST_BOOT
+  //
+  // Quark fast boot: no S3 support, so no S3 resume dispatch item is registered.
+  //
+  (VOID)QncS3Support; (VOID)Context; (VOID)S3DispatchEntryPoint;
+  return Status;
+#endif
+
   //
   // Get the QNC S3 Support Protocol
   //

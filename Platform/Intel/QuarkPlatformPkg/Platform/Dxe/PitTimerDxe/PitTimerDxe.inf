@@ -1,0 +1,33 @@
+## @file
+#  Timer Architectural Protocol on the legacy 8254 PIT (channel 0) and 8259 PIC (IRQ0).
+#  Quark FPGA SoC fast boot: used instead of HpetTimerDxe until HPET/IO-APIC delivery exists.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = PitTimerDxe
+  FILE_GUID                      = 7A0B1E5C-3C55-4C83-9E5E-1F2D8C6A5B40
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = PitTimerDriverInitialize
+
+[Sources]
+  PitTimer.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  UefiDriverEntryPoint
+  UefiBootServicesTableLib
+  BaseLib
+  DebugLib
+  IoLib
+
+[Protocols]
+  gEfiTimerArchProtocolGuid       ## PRODUCES
+  gEfiCpuArchProtocolGuid         ## CONSUMES
+
+[Depex]
+  gEfiCpuArchProtocolGuid

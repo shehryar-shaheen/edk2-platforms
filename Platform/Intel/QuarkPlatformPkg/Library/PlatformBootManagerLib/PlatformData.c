@@ -213,6 +213,32 @@ USB_CLASS_FORMAT_DEVICE_PATH gUsbClassKeyboardDevicePath = {
   gEndEntire
 };
 
+#ifdef QUARK_FAST_BOOT
+//
+// Quark fast boot: console on SerialDxe (SerialPortLib on the UART already set up in PEI),
+// so no PCI bus enumeration is needed to reach the console.
+//
+VENDOR_UART_DEVICE_PATH gSerialDxeDevicePath = {
+  {
+    { HARDWARE_DEVICE_PATH, HW_VENDOR_DP, { (UINT8) (sizeof (VENDOR_DEVICE_PATH)), (UINT8) ((sizeof (VENDOR_DEVICE_PATH)) >> 8) } },
+    EDKII_SERIAL_PORT_LIB_VENDOR_GUID
+  },
+  {
+    { MESSAGING_DEVICE_PATH, MSG_UART_DP, { (UINT8) (sizeof (UART_DEVICE_PATH)), (UINT8) ((sizeof (UART_DEVICE_PATH)) >> 8) } },
+    0, 0, 0, 0, 0
+  },
+  {
+    { MESSAGING_DEVICE_PATH, MSG_VENDOR_DP, { (UINT8)(sizeof (VENDOR_DEVICE_PATH)), (UINT8)((sizeof (VENDOR_DEVICE_PATH)) >> 8) } },
+    DEVICE_PATH_MESSAGING_PC_ANSI
+  },
+  gEndEntire
+};
+
+PLATFORM_CONSOLE_CONNECT_ENTRY   gPlatformConsole[] = {
+  { (EFI_DEVICE_PATH_PROTOCOL *) &gSerialDxeDevicePath,        (CONSOLE_OUT | CONSOLE_IN) },
+  { NULL, 0 }
+};
+#else
 //
 // Predefined platform default console device path
 //
@@ -223,6 +249,7 @@ PLATFORM_CONSOLE_CONNECT_ENTRY   gPlatformConsole[] = {
   { (EFI_DEVICE_PATH_PROTOCOL *) &gUsbClassKeyboardDevicePath, (CONSOLE_IN)               },
   { NULL, 0 }
 };
+#endif
 
 EFI_STATUS
 EFIAPI
@@ -270,6 +297,13 @@ InitializePlatformBootManagerLib (
   }
   CopyGuid (&gPciUartDevicePath0.TerminalType.Guid, TerminalTypeGuid);
   CopyGuid (&gPciUartDevicePath1.TerminalType.Guid, TerminalTypeGuid);
+#ifdef QUARK_FAST_BOOT
+  gSerialDxeDevicePath.Uart.BaudRate = PcdGet64 (PcdUartDefaultBaudRate);
+  gSerialDxeDevicePath.Uart.DataBits = PcdGet8 (PcdUartDefaultDataBits);
+  gSerialDxeDevicePath.Uart.Parity   = PcdGet8 (PcdUartDefaultParity);
+  gSerialDxeDevicePath.Uart.StopBits = PcdGet8 (PcdUartDefaultStopBits);
+  CopyGuid (&gSerialDxeDevicePath.TerminalType.Guid, TerminalTypeGuid);
+#endif
 
   return EFI_SUCCESS;
 }

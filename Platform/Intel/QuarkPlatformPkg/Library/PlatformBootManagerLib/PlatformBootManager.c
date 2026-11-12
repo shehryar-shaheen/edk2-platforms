@@ -229,10 +229,14 @@ PlatformBootManagerBeforeConsole (
   //
   // Map F2 to Boot Manager Menu
   //
+#ifndef QUARK_FAST_BOOT
   F2.ScanCode    = SCAN_F2;
   F2.UnicodeChar = CHAR_NULL;
   EfiBootManagerGetBootManagerMenu (&BootOption);
   EfiBootManagerAddKeyOptionVariable (NULL, (UINT16) BootOption.OptionNumber, 0, &F2, NULL);
+#else
+  (VOID)F2; (VOID)BootOption;
+#endif
 
   //
   // Register UEFI Shell
@@ -342,6 +346,14 @@ PlatformBootManagerAfterConsole (
 
   DEBUG((DEBUG_INFO, "PlatformBootManagerAfterConsole(): BootMode = %02x\n", BootMode));
 
+#ifdef QUARK_FAST_BOOT
+  //
+  // Quark fast boot: the only boot target is the UEFI Shell in the firmware volume, which
+  // needs no device connection. Consoles are connected by BdsDxe from ConIn/ConOut.
+  //
+  (VOID)Status; (VOID)EsrtManagement; (VOID)Buffer; (VOID)Size; (VOID)BootMode;
+  return;
+#endif
   switch (BootMode) {
   case BOOT_ASSUMING_NO_CONFIGURATION_CHANGES:
   case BOOT_WITH_MINIMAL_CONFIGURATION:

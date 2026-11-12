@@ -63,6 +63,7 @@
   gEfiTtyTermGuid
   gEfiEndOfDxeEventGroupGuid
   gUefiShellFileGuid
+  gEdkiiSerialPortLibVendorGuid
 
 [Pcd]
   gEfiMdePkgTokenSpaceGuid.PcdUartDefaultBaudRate
