@@ -292,6 +292,10 @@ EarlyPlatformConfigGpioExpanders (
   // Set all GPIO expander pins connected to the Reset Button as inputs
   // Route I2C pins to Arduino header
   //
+#ifdef QUARK_FPGA_BOARD
+  (VOID)Status; (VOID)I2CSlaveAddress; (VOID)Length; (VOID)ReadLength; (VOID)Buffer;
+#else
+  // Quark FPGA SoC: no Galileo CY8C9540A GPIO expander on I2C
   if (PlatformType == Galileo) {
     //
     // Detect the I2C Slave Address of the GPIO Expander
@@ -447,6 +451,7 @@ EarlyPlatformConfigGpioExpanders (
       }
     }
   }
+#endif
 
   return EFI_SUCCESS;
 }
