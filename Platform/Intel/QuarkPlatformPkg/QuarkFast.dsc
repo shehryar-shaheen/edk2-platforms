@@ -357,6 +357,8 @@
 !endif
 
 [PcdsFixedAtBuild]
+  # QuarkFast has no form browser: disable the BDS driver-health repair pass (it asserts on LocateProtocol(FormBrowser2) in DEBUG builds)
+  gEfiMdeModulePkgTokenSpaceGuid.PcdDriverHealthConfigureForm|{GUID("00000000-0000-0000-0000-000000000000")}
   gEfiMdePkgTokenSpaceGuid.PcdMaximumLinkedListLength|0
   gEfiMdeModulePkgTokenSpaceGuid.PcdImageProtectionPolicy|0x00000000
   gEfiMdeModulePkgTokenSpaceGuid.PcdShadowPeimOnBoot|FALSE
